@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:motorcycle_clothing/widgets/auth/google_login_button.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:motorcycle_clothing/domain/activity.dart';
@@ -261,6 +263,9 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
               leading: const Icon(Icons.check_circle_outline),
             );
           }),
+          if (kIsWeb && (_providers?['google'] as Map?)?['enabled'] == true &&
+              !identities.any((raw) => (raw as Map)['provider'] == 'google'))
+            GoogleLoginButton(link: true, onLinked: _load),
           _linkButton(
             label: l10n.profileConnectFacebook,
             enabled: fbEnabled || demo,
@@ -357,6 +362,8 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         return l10n.authEmailLabel;
       case 'facebook':
         return 'Facebook';
+      case 'google':
+        return 'Google';
       case 'microsoft':
         return 'Microsoft';
       default:

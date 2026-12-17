@@ -26,6 +26,7 @@ services:
       DIRECT_URL: postgresql://ridewear:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/ridewear
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env.docker}
       TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:?Set TOKEN_ENCRYPTION_KEY in .env.docker}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       ALLOW_DEMO_OAUTH: 'false'
       WEATHER_PROVIDER: met
       MET_USER_AGENT: ${MET_USER_AGENT:?Set an identifying MET_USER_AGENT}

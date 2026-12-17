@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:motorcycle_clothing/widgets/auth/google_login_button.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:motorcycle_clothing/l10n/app_localizations.dart';
@@ -248,6 +250,10 @@ class _LoginScreenState extends State<LoginScreen>
                   ),
                 ),
                 const SizedBox(height: 12),
+                if (kIsWeb && (_providers?['google'] as Map?)?['enabled'] == true) ...[
+                  GoogleLoginButton(enabled: !_busy),
+                  const SizedBox(height: 8),
+                ],
                 OutlinedButton(
                   onPressed: _busy || !(msEnabled || demo)
                       ? null
@@ -269,7 +275,8 @@ class _LoginScreenState extends State<LoginScreen>
                         : l10n.authContinueFacebookDev,
                   ),
                 ),
-                if (!fbEnabled && !msEnabled && !demo)
+                if (!fbEnabled && !msEnabled && !demo &&
+                    !(kIsWeb && (_providers?['google'] as Map?)?['enabled'] == true))
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
