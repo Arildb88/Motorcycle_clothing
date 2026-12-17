@@ -8,7 +8,9 @@ RUN git clone --depth 1 --branch "${FLUTTER_REF}" https://github.com/flutter/flu
 ENV PATH="/opt/flutter/bin:${PATH}"
 RUN flutter config --no-analytics --enable-web && flutter precache --web
 WORKDIR /app
-COPY pubspec.yaml pubspec.lock ./
+COPY pubspec.yaml pubspec.lock l10n.yaml ./
+# flutter pub get may run localization generation when generate: true.
+COPY lib/l10n/*.arb ./lib/l10n/
 # Source edits reuse dependency resolution; package downloads survive layer changes.
 RUN --mount=type=cache,target=/root/.pub-cache \
     flutter pub get --enforce-lockfile
