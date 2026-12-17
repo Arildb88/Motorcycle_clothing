@@ -26,6 +26,7 @@ captures/
 # Env & data
 .env
 .env.local
+.env.docker
 *.db
 *.db-journal
 apps/api/prisma/*.db

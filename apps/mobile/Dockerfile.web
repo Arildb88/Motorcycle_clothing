@@ -1,0 +1,17 @@
+FROM debian:bookworm-slim AS build
+ARG FLUTTER_REF=3.47.5
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates curl git unzip xz-utils libglu1-mesa \
+    && rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 --branch "${FLUTTER_REF}" https://github.com/flutter/flutter.git /opt/flutter
+ENV PATH="/opt/flutter/bin:${PATH}"
+RUN flutter config --no-analytics --enable-web && flutter precache --web
+WORKDIR /app
+COPY . .
+RUN flutter pub get --enforce-lockfile && flutter gen-l10n \
+    && flutter build web --release --dart-define=API_BASE_URL=/api --dart-define=ADS_ENABLED=false --pwa-strategy=none
+
+FROM nginx:stable-alpine
+COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/build/web /usr/share/nginx/html
+EXPOSE 80

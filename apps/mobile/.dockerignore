@@ -1,0 +1,10 @@
+.env
+.env.*
+build
+.dart_tool
+.git
+android
+ios
+test
+*.jks
+*.keystore

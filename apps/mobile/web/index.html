@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="RideWear — clothing recommendations for outdoor activities.">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="RideWear">
+  <title>RideWear</title>
+</head>
+<body>
+  <script>
+    if (window.isSecureContext) {
+      const bootstrap = document.createElement('script');
+      bootstrap.src = 'flutter_bootstrap.js';
+      bootstrap.async = true;
+      document.body.appendChild(bootstrap);
+    } else {
+      document.body.textContent = 'Åpne RideWear med HTTPS: https://ridewear.tempo100.eu. Sikker innlogging krever HTTPS. / Secure sign-in requires HTTPS.';
+    }
+  </script>
+</body>
+</html>
