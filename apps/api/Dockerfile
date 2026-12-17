@@ -1,4 +1,6 @@
 FROM node:22-alpine AS build
+# Prisma must detect OpenSSL before npm install generates/downloads its engines.
+RUN apk add --no-cache openssl
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
@@ -9,6 +11,8 @@ ENV DIRECT_URL="postgresql://motorcycle:motorcycle@localhost:5432/motorcycle"
 RUN npx prisma generate && npm run build
 
 FROM node:22-alpine
+# Match the OpenSSL runtime used when Prisma engines were generated above.
+RUN apk add --no-cache openssl
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /app/package*.json ./
