@@ -30,7 +30,7 @@ services:
       WEATHER_PROVIDER: met
       MET_USER_AGENT: ${MET_USER_AGENT:?Set an identifying MET_USER_AGENT}
       ROUTING_PROVIDER: ors
-      ORS_API_KEY: ${ORS_API_KEY:?Set your ORS_API_KEY}
+      ORS_API_KEY: ${ORS_API_KEY:-}
       ELEVATION_PROVIDER: kartverket
       CORS_ORIGINS: https://ridewear.tempo100.eu
     depends_on:
