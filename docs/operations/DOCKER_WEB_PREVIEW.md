@@ -13,18 +13,22 @@ Kjør fra hjemmemappen. Docker og Docker Compose må allerede være installert.
 ```bash
 git clone --branch feature/docker-web-preview https://github.com/Arildb88/Motorcycle_clothing.git RideWear
 cd RideWear
-cp .env.docker.example .env.docker
-chmod 600 .env.docker
-nano .env.docker
+python3 scripts/setup-docker-env.py
 ```
 
-Fyll inn `ORS_API_KEY` med eksisterende ORS-nøkkel. Generer tre forskjellige
-hemmeligheter ved å kjøre `openssl rand -hex 32` tre ganger, og legg dem i
-`POSTGRES_PASSWORD`, `JWT_SECRET` og `TOKEN_ENCRYPTION_KEY`.
-Hex-passordet er trygt å bruke direkte i database-URL-en. MET-identifikasjonen
-er allerede satt til prosjektets offentlige GitHub-adresse. Ingen nøkler skal
-legges i Flutter-koden eller committes. Den gamle lokale `apps/api/.env` brukes
-ikke av dette oppsettet og skal ikke kopieres inn i image.
+Oppsettsskriptet lager `.env.docker` med tre forskjellige tilfeldige hemmeligheter
+og filrettigheter 600. Hvis filen allerede finnes, beholdes den urørt.
+En fil som tidligere ble opprettet manuelt med tomme hemmeligheter må fylles
+ut med `nano .env.docker`; generer hver verdi med `openssl rand -hex 32`.
+
+**ORS-nøkkelen kan stå tom nå.** Innlogging, garderobe og profil kan testes uten
+den. Stedsøk og ruteberegning viser en konfigurasjonsfeil; ingen falske steder,
+ruter eller værdata brukes som erstatning. MET-vær krever ingen ORS-nøkkel,
+men ruteavhengige anbefalinger kan ikke beregnes uten fungerende ruting.
+
+MET-identifikasjonen er satt til prosjektets offentlige GitHub-adresse.
+Den gamle lokale `apps/api/.env` brukes ikke av dette oppsettet og skal ikke
+kopieres inn i image. Nøkler og `.env.docker` skal ikke committes.
 
 ```bash
 sudo docker compose --env-file .env.docker -f compose.web.yml up -d --build
@@ -72,6 +76,16 @@ Registrer en testkonto. Dette er en separat database; kontoer fra lokal
 utviklingsdatabase følger ikke automatisk med. Eksterne OAuth- og SMTP-oppsett
 er ikke konfigurert her. E-post/passord fungerer, men passordreset via e-post
 krever et eget SMTP-oppsett. Annonser er deaktivert i webbygget.
+
+## Legg til ORS-nøkkel senere
+
+Åpne `nano .env.docker` og fyll inn `ORS_API_KEY`. Kjør deretter:
+
+```bash
+sudo docker compose --env-file .env.docker -f compose.web.yml up -d api
+```
+
+Dette oppdaterer API-konfigurasjonen uten å bygge webappen på nytt.
 
 ## Oppdatering
 
