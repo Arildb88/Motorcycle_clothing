@@ -1,14 +1,17 @@
+# syntax=docker/dockerfile:1
 FROM node:22-alpine AS build
 # Prisma must detect OpenSSL before npm install generates/downloads its engines.
 RUN apk add --no-cache openssl
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci
-COPY . .
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+COPY prisma ./prisma
 # Generate does not connect. These are local placeholders so Prisma 5.22 can read the datasource env vars.
 ENV DATABASE_URL="postgresql://motorcycle:motorcycle@localhost:5432/motorcycle"
 ENV DIRECT_URL="postgresql://motorcycle:motorcycle@localhost:5432/motorcycle"
-RUN npx prisma generate && npm run build
+RUN npx prisma generate
+COPY . .
+RUN npm run build
 
 FROM node:22-alpine
 # Match the OpenSSL runtime used when Prisma engines were generated above.
