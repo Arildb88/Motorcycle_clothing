@@ -1,5 +1,6 @@
 import { AuthService } from './auth.service';
 import { BadRequestException, UnauthorizedException } from '@nestjs/common';
+import * as bcrypt from 'bcrypt';
 import { OAuth2Client } from 'google-auth-library';
 
 jest.mock('jose', () => ({
@@ -20,10 +21,10 @@ function setup() {
       deleteMany: jest.fn(),
       create: jest.fn(),
     },
-    authIdentity: { findUnique: jest.fn() },
+    authIdentity: { findUnique: jest.fn(), create: jest.fn() },
     user: { findUnique: jest.fn() },
   };
-  const users = { createOAuthUser: jest.fn() };
+  const users = { createOAuthUser: jest.fn(), getMe: jest.fn() };
   const jwt = { sign: jest.fn().mockReturnValue('ridewear-token') };
   const service = new AuthService(
     prisma as any,
@@ -111,16 +112,48 @@ describe('Google browser identity', () => {
     );
     expect(s.jwt.sign).not.toHaveBeenCalled();
   });
-  test('does not silently merge an existing email account', async () => {
+  test('creates a new account directly from Google without prior registration', async () => {
     const s = setup();
-    s.prisma.authIdentity.findUnique.mockResolvedValue(null);
-    s.prisma.user.findUnique.mockResolvedValue({
-      id: 'existing-password-account',
-    });
-    await expect(s.service.googleLogin(dto)).rejects.toMatchObject({
-      status: 409,
-    });
+    s.users.createOAuthUser.mockResolvedValue({ id: 'new', email: s.payload.email, displayName: 'Rider' });
+    expect(await s.service.googleLogin(dto)).toMatchObject({ user: { id: 'new' } });
+    expect(s.users.createOAuthUser).toHaveBeenCalledWith(expect.objectContaining({ provider: 'google' }));
+  });
+  test('links an existing Gmail account and preserves its user ID', async () => {
+    const s = setup();
+    s.prisma.user.findUnique.mockResolvedValue({ id: 'existing', email: s.payload.email, displayName: 'Rider' });
+    expect(await s.service.googleLogin(dto)).toMatchObject({ user: { id: 'existing' } });
+    expect(s.prisma.authIdentity.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ userId: 'existing', provider: 'google' }),
+    }));
     expect(s.users.createOAuthUser).not.toHaveBeenCalled();
+  });
+  test('third-party email requests confirmation without consuming challenge', async () => {
+    const s = setup();
+    s.payload.email = 'rider@hotmail.com';
+    s.prisma.user.findUnique.mockResolvedValue({ id: 'existing', passwordHash: 'hash' });
+    expect(await s.service.googleLogin(dto)).toEqual({ requiresPasswordConfirmation: true });
+    expect(s.prisma.oAuthState.deleteMany).not.toHaveBeenCalled();
+    expect(s.jwt.sign).not.toHaveBeenCalled();
+  });
+  test('third-party email links after confirming the existing password', async () => {
+    const s = setup();
+    s.payload.email = 'rider@hotmail.com';
+    s.prisma.user.findUnique.mockResolvedValue({ id: 'existing', email: s.payload.email,
+      displayName: 'Rider', passwordHash: await bcrypt.hash('correct-password', 4) });
+    expect(await s.service.googleLogin({ ...dto, existingPassword: 'correct-password' }))
+      .toMatchObject({ user: { id: 'existing' } });
+    expect(s.prisma.authIdentity.create).toHaveBeenCalled();
+  });
+  test('wrong confirmation password cannot link or issue a token', async () => {
+    const s = setup();
+    s.payload.email = 'rider@hotmail.com';
+    s.prisma.user.findUnique.mockResolvedValue({ id: 'existing',
+      passwordHash: await bcrypt.hash('correct-password', 4) });
+    await expect(s.service.googleLogin({ ...dto, existingPassword: 'wrong' }))
+      .rejects.toBeInstanceOf(UnauthorizedException);
+    expect(s.prisma.authIdentity.create).not.toHaveBeenCalled();
+    expect(s.jwt.sign).not.toHaveBeenCalled();
+    expect(s.prisma.oAuthState.deleteMany).not.toHaveBeenCalled();
   });
   test('missing client ID leaves Google disabled', async () => {
     const s = setup();

@@ -331,6 +331,38 @@ export class AuthService {
     ) {
       throw new UnauthorizedException('Invalid Google identity or nonce');
     }
+    // Only Google-hosted addresses prove current ownership of an existing email.
+    // Third-party addresses need the existing password once, within this flow.
+    const authoritativeEmail =
+      payload.email.toLowerCase().endsWith('@gmail.com') || Boolean(payload.hd);
+    let allowEmailLink = authoritativeEmail;
+    if (purpose === 'login' && !authoritativeEmail) {
+      const linked = await this.prisma.authIdentity.findUnique({
+        where: { provider_providerSubjectId: {
+          provider: 'google', providerSubjectId: payload.sub,
+        } },
+      });
+      if (!linked) {
+        const owner = await this.prisma.user.findUnique({
+          where: { email: payload.email.toLowerCase() },
+        });
+        if (owner) {
+          if (!owner.passwordHash) {
+            throw new ConflictException({
+              code: 'EMAIL_IN_USE_LINK_REQUIRED',
+              message: 'Sign in with the existing provider and link Google in Profile.',
+            });
+          }
+          if (dto.existingPassword === undefined) return { requiresPasswordConfirmation: true };
+          if (!(await bcrypt.compare(dto.existingPassword, owner.passwordHash))) {
+            throw new UnauthorizedException({
+              code: 'INVALID_CREDENTIALS', message: 'Invalid password.',
+            });
+          }
+          allowEmailLink = true;
+        }
+      }
+    }
     // Single-use even if the same callback is submitted concurrently.
     const consumed = await this.prisma.oAuthState.deleteMany({
       where: {
@@ -353,7 +385,7 @@ export class AuthService {
       };
       return purpose === 'link'
         ? await this.linkIdentity(userId!, identity)
-        : await this.loginWithIdentity(identity);
+        : await this.loginWithIdentity(identity, allowEmailLink);
     } catch (err) {
       if (
         err instanceof Prisma.PrismaClientKnownRequestError &&
@@ -488,7 +520,7 @@ export class AuthService {
     email?: string | null;
     displayName: string;
     avatarUrl?: string | null;
-  }) {
+  }, allowEmailLink = false) {
     const linked = await this.prisma.authIdentity.findUnique({
       where: {
         provider_providerSubjectId: {
@@ -506,12 +538,16 @@ export class AuthService {
       );
     }
 
-    // Never silent-merge by email. If email exists, require explicit link.
+    // Google may link only after current email ownership or password verification.
     if (identity.email) {
       const emailOwner = await this.prisma.user.findUnique({
         where: { email: identity.email.toLowerCase() },
       });
       if (emailOwner) {
+        if (allowEmailLink && identity.provider === 'google') {
+          await this.linkIdentity(emailOwner.id, identity);
+          return this.tokenResponse(emailOwner.id, emailOwner.email, emailOwner.displayName);
+        }
         throw new ConflictException({
           code: 'EMAIL_IN_USE_LINK_REQUIRED',
           message:

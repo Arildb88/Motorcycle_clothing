@@ -37,9 +37,12 @@ sudo docker compose --env-file .env.docker -f compose.web.yml up -d --build api 
 ```
 
 Google-knappen vises på innlogging/registrering når /api/auth/providers melder
-Google aktivert. Eksisterende e-postkonto: logg inn med passord først, åpne
-Profil → Innloggingsmetoder, og velg Google-knappen for å bekrefte tilkoblingen.
-Det skjer ingen automatisk sammenslåing bare fordi e-postadressene er like.
+Google aktivert. Første innlogging oppretter konto direkte, uten passordregistrering.
+Eksisterende Google-identitet logger inn på samme bruker-ID.
+Eksisterende konto med Gmail eller verifisert Google Workspace-adresse kobles direkte.
+Andre adresser, som Hotmail, ber om eksisterende RideWear-passord én gang i
+Google-flyten. Deretter holder Google alene. Dersom kontoen bare har en annen
+sosial innloggingsmetode, brukes fortsatt Profil for å koble Google.
 
 ## Verifikasjon
 

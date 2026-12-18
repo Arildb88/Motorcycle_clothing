@@ -43,10 +43,44 @@ class _GoogleLoginButtonState extends State<GoogleLoginButton> {
     if (!mounted || _busy || !widget.enabled) return;
     setState(() { _busy = true; _error = null; });
     try {
-      final response = await context.read<ApiClient>().post(widget.link ? '/auth/google/link' : '/auth/google', {
+      var response = await context.read<ApiClient>().post(widget.link ? '/auth/google/link' : '/auth/google', {
         'idToken': credential, 'state': state,
       }, auth: widget.link);
       if (!mounted) return;
+      if (response['requiresPasswordConfirmation'] == true) {
+        final nb = Localizations.localeOf(context).languageCode == 'nb' ||
+            Localizations.localeOf(context).languageCode == 'no';
+        String password = '';
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: Text(nb ? 'Bekreft eksisterende konto' : 'Confirm existing account'),
+            content: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(nb
+                  ? 'Du har allerede en RideWear-konto. Bekreft passordet én gang for å bruke Google fremover.'
+                  : 'You already have a RideWear account. Confirm your password once to use Google from now on.'),
+              TextField(
+                obscureText: true,
+                autofocus: true,
+                onChanged: (value) => password = value,
+                decoration: InputDecoration(labelText: nb ? 'RideWear-passord' : 'RideWear password'),
+                onSubmitted: (_) => Navigator.pop(dialogContext, true),
+              ),
+            ]),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext, false),
+                  child: Text(nb ? 'Avbryt' : 'Cancel')),
+              FilledButton(onPressed: () => Navigator.pop(dialogContext, true),
+                  child: Text(nb ? 'Fortsett med Google' : 'Continue with Google')),
+            ],
+          ),
+        );
+        if (!mounted || confirmed != true) return;
+        response = await context.read<ApiClient>().post('/auth/google', {
+          'idToken': credential, 'state': state, 'existingPassword': password,
+        });
+        if (!mounted) return;
+      }
       if (widget.link) {
         widget.onLinked?.call();
       } else {

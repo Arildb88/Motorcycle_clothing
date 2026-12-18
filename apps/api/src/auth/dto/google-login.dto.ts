@@ -1,6 +1,11 @@
-import { IsString, MaxLength, MinLength } from 'class-validator';
+import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 
 export class GoogleLoginDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(256)
+  existingPassword?: string;
+
   @IsString()
   @MinLength(1)
   @MaxLength(8192)
