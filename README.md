@@ -1,5 +1,7 @@
 # RideWear
 
+**Test på iPad/telefon via Docker:** [Oppsett for ridewear.tempo100.eu](docs/operations/DOCKER_WEB_PREVIEW.md) — eget web/API/Postgres-oppsett på port 8092, bak eksisterende Cloudflare Tunnel.
+
 RideWear is a Flutter + NestJS app that recommends what to wear for outdoor activities by combining **weather**, **route/activity exposure**, the user’s **wardrobe**, and **personal comfort evidence**.
 
 **Current MVP focus: Motorcycle.** Hiking, cycling, alpine skiing, snowboarding, and cross-country skiing are planned activity modules — they are **not** fully implemented recommendation engines today.

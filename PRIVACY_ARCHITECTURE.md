@@ -142,3 +142,14 @@ Wardrobe add, edit, and detail screens no longer show “Share this rating” / 
 Counts already stored for a curated brand and product model remain. RideWear does not delete catalogue tables, erase those aggregates, or backfill contributions from existing garments. A stored row still holds only how many times each score from 1 to 5 was submitted for that product identity. It does not include a user id, garment id, email, free-text garment name, notes, route, weather, location, IP address, or a contribution timestamp. Deleting an account or a garment does not remove a count that was already stored.
 
 Those existing counts can still be offered as a starting estimate when someone adds a matching product and leaves a tier untouched. Automatic defaults, demo clothes, catalogue seeds, and copied values are not new counts. With five or more stored counts for one metric, the estimate drops one lowest score and one highest score, then averages the rest. That average is a snapshot default for a new garment only. It is labeled as an estimate, and the number shown is a count of contributions, not of different people. Trimming extremes is not fraud resistance and does not prove the ratings came from different people. This section describes previously collected aggregates and the current wardrobe flow. It is not a GDPR compliance claim, and it does not say the historical counts were removed.
+
+
+### Google browser sign-in
+
+When configured, the login/profile screen loads Google Identity Services. Google
+receives browser and sign-in requests; RideWear validates the signed ID token
+server-side. The Google subject ID, verified email, display name and optional
+avatar URL use the existing private account/identity records and deletion rules.
+A short-lived nonce uses OAuthState and the existing expired-secret cleanup.
+No Google access or refresh tokens are stored. Linking is explicit from an
+authenticated profile; matching email alone does not merge accounts.

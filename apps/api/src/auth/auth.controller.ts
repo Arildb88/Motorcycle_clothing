@@ -7,6 +7,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { GoogleLoginDto } from './dto/google-login.dto';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
@@ -48,6 +49,28 @@ export class AuthController {
   @Post('change-password')
   changePassword(@Req() req: AuthRequest, @Body() dto: ChangePasswordDto) {
     return this.auth.changePassword(req.user.userId, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('google/link/start')
+  startGoogleLink(@Req() req: AuthRequest) {
+    return this.auth.startGoogleLogin('link', req.user.userId);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('google/link')
+  googleLink(@Req() req: AuthRequest, @Body() dto: GoogleLoginDto) {
+    return this.auth.googleLogin(dto, 'link', req.user.userId);
+  }
+
+  @Post('google/start')
+  startGoogle() {
+    return this.auth.startGoogleLogin();
+  }
+
+  @Post('google')
+  google(@Body() dto: GoogleLoginDto) {
+    return this.auth.googleLogin(dto);
   }
 
   @Get('providers')

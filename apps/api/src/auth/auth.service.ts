@@ -5,6 +5,8 @@ import {
   Logger,
   UnauthorizedException,
 } from '@nestjs/common';
+import { OAuth2Client, type TokenPayload } from 'google-auth-library';
+import { GoogleLoginDto } from './dto/google-login.dto';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
@@ -191,7 +193,10 @@ export class AuthService {
         message: 'This account does not use a password.',
       });
     }
-    const matches = await bcrypt.compare(dto.currentPassword, user.passwordHash);
+    const matches = await bcrypt.compare(
+      dto.currentPassword,
+      user.passwordHash,
+    );
     if (!matches) {
       throw new UnauthorizedException({
         code: 'INVALID_CURRENT_PASSWORD',
@@ -227,8 +232,7 @@ export class AuthService {
 
     const nodemailer = await import('nodemailer');
     const port = Number(this.config.get('SMTP_PORT', '587'));
-    const secure =
-      this.config.get('SMTP_SECURE') === 'true' || port === 465;
+    const secure = this.config.get('SMTP_SECURE') === 'true' || port === 465;
     const transporter = nodemailer.createTransport({
       host: smtpHost,
       port,
@@ -263,10 +267,143 @@ export class AuthService {
     return true;
   }
 
+  private googleClientId(): string {
+    return (this.config.get<string>('GOOGLE_CLIENT_ID') ?? '').trim();
+  }
+
+  async startGoogleLogin(purpose: 'login' | 'link' = 'login', userId?: string) {
+    if (purpose === 'link' && !userId)
+      throw new UnauthorizedException('Link requires authentication');
+    const clientId = this.googleClientId();
+    if (!clientId)
+      throw new BadRequestException('Google login is not configured');
+    await deleteExpiredAuthSecrets(this.prisma);
+    const state = randomUrlSafe(32);
+    const nonce = randomUrlSafe(32);
+    await this.prisma.oAuthState.create({
+      data: {
+        state,
+        provider: 'google',
+        purpose,
+        userId: userId ?? null,
+        codeVerifier: nonce,
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      },
+    });
+    return { clientId, state, nonce };
+  }
+
+  async googleLogin(
+    dto: GoogleLoginDto,
+    purpose: 'login' | 'link' = 'login',
+    userId?: string,
+  ) {
+    const clientId = this.googleClientId();
+    if (!clientId)
+      throw new BadRequestException('Google login is not configured');
+    const row = await this.prisma.oAuthState.findUnique({
+      where: { state: dto.state },
+    });
+    if (
+      !row ||
+      row.provider !== 'google' ||
+      row.purpose !== purpose ||
+      (purpose === 'link' && (!userId || row.userId !== userId)) ||
+      row.expiresAt <= new Date()
+    ) {
+      throw new UnauthorizedException('Invalid or expired Google sign-in');
+    }
+    let payload: TokenPayload | undefined;
+    try {
+      const ticket = await new OAuth2Client(clientId).verifyIdToken({
+        idToken: dto.idToken,
+        audience: clientId,
+      });
+      payload = ticket.getPayload();
+    } catch {
+      throw new UnauthorizedException('Invalid Google credential');
+    }
+    if (
+      !payload?.sub ||
+      !payload.email ||
+      payload.email_verified !== true ||
+      (payload as { nonce?: string }).nonce !== row.codeVerifier
+    ) {
+      throw new UnauthorizedException('Invalid Google identity or nonce');
+    }
+    // Only Google-hosted addresses prove current ownership of an existing email.
+    // Third-party addresses need the existing password once, within this flow.
+    const authoritativeEmail =
+      payload.email.toLowerCase().endsWith('@gmail.com') || Boolean(payload.hd);
+    let allowEmailLink = authoritativeEmail;
+    if (purpose === 'login' && !authoritativeEmail) {
+      const linked = await this.prisma.authIdentity.findUnique({
+        where: { provider_providerSubjectId: {
+          provider: 'google', providerSubjectId: payload.sub,
+        } },
+      });
+      if (!linked) {
+        const owner = await this.prisma.user.findUnique({
+          where: { email: payload.email.toLowerCase() },
+        });
+        if (owner) {
+          if (!owner.passwordHash) {
+            throw new ConflictException({
+              code: 'EMAIL_IN_USE_LINK_REQUIRED',
+              message: 'Sign in with the existing provider and link Google in Profile.',
+            });
+          }
+          if (dto.existingPassword === undefined) return { requiresPasswordConfirmation: true };
+          if (!(await bcrypt.compare(dto.existingPassword, owner.passwordHash))) {
+            throw new UnauthorizedException({
+              code: 'INVALID_CREDENTIALS', message: 'Invalid password.',
+            });
+          }
+          allowEmailLink = true;
+        }
+      }
+    }
+    // Single-use even if the same callback is submitted concurrently.
+    const consumed = await this.prisma.oAuthState.deleteMany({
+      where: {
+        id: row.id,
+        state: dto.state,
+        provider: 'google',
+        purpose,
+        expiresAt: { gt: new Date() },
+      },
+    });
+    if (consumed.count !== 1)
+      throw new UnauthorizedException('Google sign-in already used');
+    try {
+      const identity = {
+        provider: 'google',
+        providerSubjectId: payload.sub,
+        email: payload.email.toLowerCase(),
+        displayName: payload.name || payload.email.split('@')[0],
+        avatarUrl: payload.picture ?? null,
+      };
+      return purpose === 'link'
+        ? await this.linkIdentity(userId!, identity)
+        : await this.loginWithIdentity(identity, allowEmailLink);
+    } catch (err) {
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === 'P2002'
+      ) {
+        throw new ConflictException(
+          'Account already exists; sign in with your existing method',
+        );
+      }
+      throw err;
+    }
+  }
+
   /** Public provider capability map for Flutter login UI. */
   providersStatus() {
     return {
       email: { enabled: true },
+      google: { enabled: Boolean(this.googleClientId()) },
       facebook: {
         enabled: this.isFacebookConfigured(),
         configured: this.isFacebookConfigured(),
@@ -335,7 +472,11 @@ export class AuthService {
     return { authorizationUrl: url, state, redirectUri };
   }
 
-  async finishOAuth(dto: OAuthCallbackDto, mode: 'login' | 'link', userId?: string) {
+  async finishOAuth(
+    dto: OAuthCallbackDto,
+    mode: 'login' | 'link',
+    userId?: string,
+  ) {
     const row = await this.prisma.oAuthState.findUnique({
       where: { state: dto.state },
     });
@@ -379,7 +520,7 @@ export class AuthService {
     email?: string | null;
     displayName: string;
     avatarUrl?: string | null;
-  }) {
+  }, allowEmailLink = false) {
     const linked = await this.prisma.authIdentity.findUnique({
       where: {
         provider_providerSubjectId: {
@@ -397,12 +538,16 @@ export class AuthService {
       );
     }
 
-    // Never silent-merge by email. If email exists, require explicit link.
+    // Google may link only after current email ownership or password verification.
     if (identity.email) {
       const emailOwner = await this.prisma.user.findUnique({
         where: { email: identity.email.toLowerCase() },
       });
       if (emailOwner) {
+        if (allowEmailLink && identity.provider === 'google') {
+          await this.linkIdentity(emailOwner.id, identity);
+          return this.tokenResponse(emailOwner.id, emailOwner.email, emailOwner.displayName);
+        }
         throw new ConflictException({
           code: 'EMAIL_IN_USE_LINK_REQUIRED',
           message:
@@ -461,7 +606,11 @@ export class AuthService {
 
   private async exchangeCode(
     provider: IdentityProvider,
-    input: { code: string; codeVerifier?: string | null; redirectUri?: string | null },
+    input: {
+      code: string;
+      codeVerifier?: string | null;
+      redirectUri?: string | null;
+    },
   ) {
     if (provider === 'facebook') {
       return this.exchangeFacebook(input);
@@ -680,7 +829,7 @@ export class AuthService {
   private isFacebookConfigured() {
     return Boolean(
       this.config.get('FACEBOOK_APP_ID') &&
-        this.config.get('FACEBOOK_APP_SECRET'),
+      this.config.get('FACEBOOK_APP_SECRET'),
     );
   }
 
